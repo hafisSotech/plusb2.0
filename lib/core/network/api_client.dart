@@ -17,9 +17,8 @@ class ApiClient {
   /// Single-flight lock: ensures only ONE /auth/refresh runs at any moment.
   Completer<String?>? _refreshCompleter;
 
-  ApiClient({required SecureTokenStore tokenStore, this.onSessionExpired})
-    : _tokenStore = tokenStore,
-      _dio = Dio(_baseOptions()),
+  ApiClient({required this._tokenStore, this.onSessionExpired})
+    : _dio = Dio(_baseOptions()),
       _refreshDio = Dio(_baseOptions()) {
     _dio.interceptors.add(_buildAuthInterceptor());
     if (kDebugMode) {
@@ -201,6 +200,7 @@ class ApiClient {
       case DioExceptionType.sendTimeout:
       case DioExceptionType.receiveTimeout:
       case DioExceptionType.connectionError:
+      case DioExceptionType.transformTimeout:
         return const ApiException(code: ApiErrorCode.noConnection);
       case DioExceptionType.badResponse:
         return ApiException.fromResponse(
@@ -212,9 +212,6 @@ class ApiClient {
       case DioExceptionType.cancel:
       case DioExceptionType.unknown:
         return const ApiException(code: ApiErrorCode.noConnection);
-      case DioExceptionType.transformTimeout:
-        // TODO: Handle this case.
-        throw UnimplementedError();
     }
   }
 }

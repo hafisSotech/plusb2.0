@@ -31,9 +31,7 @@ class ProfileRepository {
   final ApiClient _apiClient;
   final ProfileCache _cache;
 
-  ProfileRepository({required ApiClient apiClient, required ProfileCache cache})
-    : _apiClient = apiClient,
-      _cache = cache;
+  ProfileRepository({required this._apiClient, required this._cache});
 
   Future<CachedProfile?> loadCached() async {
     final record = await _cache.readProfile();

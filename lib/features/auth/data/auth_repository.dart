@@ -40,14 +40,11 @@ class AuthRepository {
   final DeviceInfoHelper _deviceInfo;
 
   AuthRepository({
-    required ApiClient apiClient,
-    required SecureTokenStore tokenStore,
-    required ProfileCache profileCache,
-    required DeviceInfoHelper deviceInfo,
-  }) : _apiClient = apiClient,
-       _tokenStore = tokenStore,
-       _profileCache = profileCache,
-       _deviceInfo = deviceInfo;
+    required this._apiClient,
+    required this._tokenStore,
+    required this._profileCache,
+    required this._deviceInfo,
+  });
 
   Future<SignInOutcome> signIn({
     required String userId,

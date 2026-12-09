@@ -14,7 +14,7 @@ import '../../features/placeholders/presentation/feature_placeholder_screen.dart
 
 class _RouterRefreshListenable extends ChangeNotifier {
   _RouterRefreshListenable(Ref ref) {
-    ref.listen<SessionState>(sessionProvider, (_, __) => notifyListeners());
+    ref.listen<SessionState>(sessionProvider, (_, _) => notifyListeners());
   }
 }
 
@@ -47,14 +47,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: '/splash',
-        builder: (_, __) =>
+        builder: (_, _) =>
             const Scaffold(body: Center(child: CircularProgressIndicator())),
       ),
-      GoRoute(path: '/signin', builder: (_, __) => const SignInScreen()),
-      GoRoute(path: '/waiting', builder: (_, __) => const WaitingScreen()),
-      GoRoute(path: '/blocked', builder: (_, __) => const BlockedScreen()),
-      GoRoute(path: '/home', builder: (_, __) => const HomeShellScreen()),
-      GoRoute(path: '/settings', builder: (_, __) => const SettingsScreen()),
+      GoRoute(path: '/signin', builder: (_, _) => const SignInScreen()),
+      GoRoute(path: '/waiting', builder: (_, _) => const WaitingScreen()),
+      GoRoute(path: '/blocked', builder: (_, _) => const BlockedScreen()),
+      GoRoute(path: '/home', builder: (_, _) => const HomeShellScreen()),
+      GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
       GoRoute(
         path: '/feature/:key',
         builder: (_, state) => FeaturePlaceholderScreen(
