@@ -16,7 +16,7 @@ class FeaturePlaceholderScreen extends ConsumerWidget {
 
     final title = def?.title ?? 'Feature';
     final description =
-        def?.description ?? 'This screen will connect to live data soon.';
+        def?.description ?? 'This screen will connect to live data soon..';
 
     return Scaffold(
       appBar: AppBar(title: Text(title)),
