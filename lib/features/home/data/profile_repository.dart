@@ -44,7 +44,7 @@ class ProfileRepository {
 
   Future<ProfileFetchResult> fetchProfile({int? currentVersion}) async {
     try {
-      final response = await _apiClient.dio.get(
+      final response = await _apiClient.dio.get<dynamic>(
         '/profile',
         queryParameters: currentVersion != null ? {'v': currentVersion} : null,
       );
@@ -56,9 +56,10 @@ class ProfileRepository {
         return ProfileNotModified(checkedAt: now);
       }
 
-      if (response.statusCode == 200 && response.data != null) {
-        final profile = UserProfile.fromJson(response.data!);
-        await _cache.saveProfileJson(response.data!);
+      if (response.statusCode == 200 && response.data is Map) {
+        final jsonMap = Map<String, dynamic>.from(response.data as Map);
+        final profile = UserProfile.fromJson(jsonMap);
+        await _cache.saveProfileJson(jsonMap);
         return ProfileUpdated(profile: profile, checkedAt: now);
       }
 

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/home/data/profile_repository.dart';
@@ -14,18 +16,33 @@ class SessionNotifier extends Notifier<SessionState> {
   String? _inMemoryWaitingPassword;
   Timer? _profileTimer;
 
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
+
   @override
   SessionState build() {
-    // Wire ApiClient's session-expired callback into this state machine
     final apiClient = ref.read(apiClientProvider);
     apiClient.onSessionExpired = _handleForcedSignOut;
 
+    _connectivitySub = Connectivity().onConnectivityChanged.listen((results) {
+      final hasNetwork = results.any((r) => r != ConnectivityResult.none);
+      if (hasNetwork &&
+          state.status == SessionStatus.signedIn &&
+          state.isOffline) {
+        // Short delay so DHCP / local route is ready before calling the API
+        Future.delayed(const Duration(seconds: 2), () {
+          if (state.status == SessionStatus.signedIn && state.isOffline) {
+            refreshProfile();
+          }
+        });
+      }
+    });
+
     ref.onDispose(() {
       _profileTimer?.cancel();
+      _connectivitySub?.cancel();
       _inMemoryWaitingPassword = null;
     });
 
-    // Kick off bootstrap asynchronously after build returns initial state
     Future.microtask(_bootstrap);
     return const SessionState.initializing();
   }
@@ -166,7 +183,6 @@ class SessionNotifier extends Notifier<SessionState> {
         currentVersion: state.profile?.version,
       );
 
-      // Guard in case user signed out while request was in flight
       if (state.status != SessionStatus.signedIn) return;
 
       switch (result) {
@@ -186,10 +202,17 @@ class SessionNotifier extends Notifier<SessionState> {
       }
     } on ApiException catch (e) {
       if (state.status != SessionStatus.signedIn) return;
-
-      if (e.code == ApiErrorCode.noConnection) {
-        state = state.copyWith(isOffline: true, isRefreshingProfile: false);
-      } else {
+      state = state.copyWith(
+        isOffline: e.code == ApiErrorCode.noConnection ? true : state.isOffline,
+        isRefreshingProfile: false,
+      );
+    } catch (e) {
+      // Catches any unexpected error (e.g. TypeError) so UI never freezes
+      debugPrint('[PROFILE] unexpected refresh error: ${e.runtimeType}');
+      if (state.status != SessionStatus.signedIn) return;
+      state = state.copyWith(isRefreshingProfile: false);
+    } finally {
+      if (state.status == SessionStatus.signedIn && state.isRefreshingProfile) {
         state = state.copyWith(isRefreshingProfile: false);
       }
     }
