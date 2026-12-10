@@ -66,7 +66,14 @@ class UserProfile {
   });
 
   bool get hasNoFeatures => role == null || features.isEmpty;
+  bool allowsFeature(String key) => features.contains(key);
 
+  /// Preserves server order while guaranteeing only allowed features appear.
+  List<String> get allowedMenu =>
+      menu.where((key) => features.contains(key)).toList();
+
+  List<String> get allowedTiles =>
+      tiles.where((key) => features.contains(key)).toList();
   factory UserProfile.fromJson(Map<String, dynamic> json) {
     return UserProfile(
       version: (json['version'] as num?)?.toInt() ?? 0,

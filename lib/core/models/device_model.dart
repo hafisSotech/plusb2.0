@@ -6,6 +6,8 @@ class UserDevice {
   final String platform;
   final DeviceStatus status;
   final DateTime? lastSeen;
+  final bool? isCurrent;
+  final String? installId;
 
   const UserDevice({
     required this.deviceId,
@@ -13,6 +15,8 @@ class UserDevice {
     required this.platform,
     required this.status,
     required this.lastSeen,
+    this.isCurrent,
+    this.installId,
   });
 
   factory UserDevice.fromJson(Map<String, dynamic> json) {
@@ -25,13 +29,15 @@ class UserDevice {
     };
 
     return UserDevice(
-      deviceId: (json['deviceId'] as String?) ?? '',
+      deviceId: json['deviceId']?.toString() ?? '',
       name: (json['name'] as String?) ?? 'Unknown device',
       platform: (json['platform'] as String?) ?? '',
       status: status,
       lastSeen: json['lastSeen'] is String
           ? DateTime.tryParse(json['lastSeen'] as String)
           : null,
+      isCurrent: json['isCurrent'] as bool?,
+      installId: json['installId'] as String?,
     );
   }
 }

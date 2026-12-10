@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,8 +8,30 @@ import '../../../core/widgets/app_widgets.dart';
 import '../../placeholders/data/placeholder_data_repository.dart';
 import '../../placeholders/domain/feature_registry.dart';
 
-class HomeShellScreen extends ConsumerWidget {
+class HomeShellScreen extends ConsumerStatefulWidget {
   const HomeShellScreen({super.key});
+
+  @override
+  ConsumerState<HomeShellScreen> createState() => _HomeShellScreenState();
+}
+
+class _HomeShellScreenState extends ConsumerState<HomeShellScreen> {
+  Timer? _clockTicker;
+
+  @override
+  void initState() {
+    super.initState();
+    // Refresh relative "Last updated X min ago" text once per minute
+    _clockTicker = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _clockTicker?.cancel();
+    super.dispose();
+  }
 
   String _greeting(String fullName) {
     final hour = DateTime.now().hour;
@@ -72,19 +95,20 @@ class HomeShellScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
     final profile = session.profile;
     final theme = Theme.of(context);
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
 
     if (profile == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    final tiles = FeatureRegistry.resolveTiles(profile.tiles);
-    final modules = FeatureRegistry.resolveModules(profile.menu);
+    final tiles = FeatureRegistry.resolveTiles(profile.allowedTiles);
+    final modules = FeatureRegistry.resolveModules(profile.allowedMenu);
+    final hasVisibleItems = tiles.isNotEmpty || modules.isNotEmpty;
 
-    // Bottom bar: Home + up to 2 primary modules + More
     final barModules = modules.take(2).toList();
     final overflowModules = modules.skip(2).toList();
 
@@ -137,7 +161,7 @@ class HomeShellScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 18),
-                  if (profile.hasNoFeatures)
+                  if (profile.hasNoFeatures || !hasVisibleItems)
                     Card(
                       child: Padding(
                         padding: const EdgeInsets.all(24),
@@ -154,13 +178,12 @@ class HomeShellScreen extends ConsumerWidget {
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
                         itemCount: tiles.length,
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              crossAxisSpacing: 12,
-                              mainAxisSpacing: 12,
-                              childAspectRatio: 1.55,
-                            ),
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                          mainAxisExtent: (116 * textScale).clamp(116, 172),
+                        ),
                         itemBuilder: (context, index) {
                           return _MetricTileCard(tile: tiles[index]);
                         },
@@ -265,6 +288,8 @@ class _MetricTileCard extends ConsumerWidget {
               builder: (context, snapshot) {
                 return Text(
                   snapshot.data ?? '-',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.headlineSmall?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),

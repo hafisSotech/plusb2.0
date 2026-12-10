@@ -237,6 +237,11 @@ class SessionNotifier extends Notifier<SessionState> {
     ref.read(profileCacheProvider).clearProfile();
 
     final msg = ApiException(code: reason).userMessage;
+    if (reason == ApiErrorCode.deviceRevoked) {
+      state = SessionState(status: SessionStatus.blocked, message: msg);
+      return;
+    }
+
     state = SessionState.signedOut(message: msg);
   }
 

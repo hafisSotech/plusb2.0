@@ -17,9 +17,13 @@ class ApiClient {
   /// Single-flight lock: ensures only ONE /auth/refresh runs at any moment.
   Completer<String?>? _refreshCompleter;
 
-  ApiClient({required this._tokenStore, this.onSessionExpired})
-    : _dio = Dio(_baseOptions()),
-      _refreshDio = Dio(_baseOptions()) {
+  ApiClient({
+    required this._tokenStore,
+    this.onSessionExpired,
+    Dio? dio,
+    Dio? refreshDio,
+  }) : _dio = dio ?? Dio(_baseOptions()),
+       _refreshDio = refreshDio ?? Dio(_baseOptions()) {
     _dio.interceptors.add(_buildAuthInterceptor());
     if (kDebugMode) {
       _dio.interceptors.add(_buildSafeLogInterceptor());
@@ -32,7 +36,7 @@ class ApiClient {
     connectTimeout: AppConfig.connectTimeout,
     receiveTimeout: AppConfig.receiveTimeout,
     headers: const {'Content-Type': 'application/json'},
-    // Treat 304 (unchanged profile) and 202 (device pending) as non-error responses
+    // Treat 304 (unchanged profile) and 202 (device pending) as valid responses
     validateStatus: (status) =>
         status != null && ((status >= 200 && status < 300) || status == 304),
   );
@@ -75,8 +79,7 @@ class ApiClient {
           try {
             token = await _refreshSingleFlight();
           } on ApiException {
-            // If proactive refresh fails offline, still try with current token
-            // or let onError map the exact failure cleanly.
+            // If proactive refresh fails offline, continue so caller handles cleanly
           }
         }
 
@@ -90,6 +93,26 @@ class ApiClient {
         final requiresAuth = err.requestOptions.extra['requiresAuth'] != false;
         final alreadyRetried = err.requestOptions.extra['_retried'] == true;
 
+        // Handle live 403 revocation/block while the app is open
+        if (status == 403 && requiresAuth) {
+          final apiErr = ApiException.fromResponse(status, err.response?.data);
+          if (apiErr.code == ApiErrorCode.deviceRevoked ||
+              apiErr.code == ApiErrorCode.accessRevoked ||
+              apiErr.code == ApiErrorCode.userNotApproved ||
+              apiErr.code == ApiErrorCode.firmNotEnabled ||
+              apiErr.code == ApiErrorCode.noFirm) {
+            await _handleSessionEnded(apiErr.code);
+            return handler.reject(
+              DioException(
+                requestOptions: err.requestOptions,
+                error: apiErr,
+                response: err.response,
+              ),
+            );
+          }
+        }
+
+        // Handle 401 with single-flight rotating refresh
         if (status == 401 && requiresAuth && !alreadyRetried) {
           try {
             final newToken = await _refreshSingleFlight();
@@ -118,7 +141,7 @@ class ApiClient {
   }
 
   /// Runs AT MOST ONE /auth/refresh call at a time.
-  /// Concurrent callers await the same Completer.
+  /// Concurrent callers (even 50 at once) await the exact same Completer.
   Future<String?> _refreshSingleFlight() async {
     if (_refreshCompleter != null) {
       return _refreshCompleter!.future;
@@ -140,12 +163,15 @@ class ApiClient {
         return await completer.future;
       }
 
-      final response = await _refreshDio.post(
+      final response = await _refreshDio.post<dynamic>(
         '/auth/refresh',
         data: {'refreshToken': refreshToken},
       );
 
-      final data = response.data;
+      final data = response.data is Map
+          ? Map<String, dynamic>.from(response.data as Map)
+          : null;
+
       if (response.statusCode == 200 && data != null) {
         final newAccess = data['accessToken'] as String;
         final newRefresh = data['refreshToken'] as String;
@@ -163,20 +189,17 @@ class ApiClient {
       }
 
       final apiErr = ApiException.fromResponse(response.statusCode, data);
-      if (apiErr.code == ApiErrorCode.accessRevoked ||
-          apiErr.code == ApiErrorCode.sessionExpired) {
+      if (_shouldEndSession(apiErr.code)) {
         await _handleSessionEnded(apiErr.code);
       }
       completer.completeError(apiErr);
       return await completer.future;
     } on DioException catch (e) {
       final apiErr = mapDioException(e);
-      if (apiErr.code == ApiErrorCode.accessRevoked ||
-          apiErr.code == ApiErrorCode.sessionExpired) {
+      if (_shouldEndSession(apiErr.code)) {
         await _handleSessionEnded(apiErr.code);
       }
-      // Note: on noConnection / timeout or 429, tokens are intentionally KEPT
-      // so the same refresh token can be retried once connectivity returns.
+      // On noConnection / timeout / 429, tokens are intentionally kept for retry
       completer.completeError(apiErr);
       return await completer.future;
     } finally {
@@ -184,12 +207,19 @@ class ApiClient {
     }
   }
 
+  bool _shouldEndSession(ApiErrorCode code) =>
+      code == ApiErrorCode.accessRevoked ||
+      code == ApiErrorCode.deviceRevoked ||
+      code == ApiErrorCode.sessionExpired ||
+      code == ApiErrorCode.userNotApproved ||
+      code == ApiErrorCode.firmNotEnabled ||
+      code == ApiErrorCode.noFirm;
+
   Future<void> _handleSessionEnded(ApiErrorCode reason) async {
     await _tokenStore.clearTokens();
     onSessionExpired?.call(reason);
   }
 
-  /// Helper to convert any DioException into our exact ApiException.
   ApiException mapDioException(DioException e) {
     if (e.error is ApiException) {
       return e.error as ApiException;

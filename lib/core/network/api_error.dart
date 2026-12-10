@@ -56,7 +56,7 @@ class ApiException implements Exception {
         ? data['error'] as String?
         : null;
     final String? deviceId = data is Map<String, dynamic>
-        ? data['deviceId'] as String?
+        ? data['deviceId']?.toString()
         : null;
 
     if (statusCode == 202 && rawCode == 'DEVICE_PENDING') {

@@ -7,6 +7,7 @@ import '../../../core/models/device_model.dart';
 import '../../../core/network/api_error.dart';
 import '../../../core/network/device_info_helper.dart';
 import '../../../core/session/session_notifier.dart';
+import '../../../core/storage/secure_token_store.dart';
 import '../../auth/data/auth_repository.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -21,6 +22,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   String? _devicesError;
   bool _loadingDevices = true;
   String? _thisDeviceName;
+  String? _thisInstallId;
   String _appVersion = '';
   bool _signingOut = false;
 
@@ -37,11 +39,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     });
 
     final meta = await ref.read(deviceInfoHelperProvider).getMetadata();
+    final installId = await ref
+        .read(secureTokenStoreProvider)
+        .getOrCreateInstallId();
     final pkg = await PackageInfo.fromPlatform();
 
     if (mounted) {
       setState(() {
         _thisDeviceName = meta.deviceName;
+        _thisInstallId = installId;
         _appVersion = '${pkg.version} (${pkg.buildNumber})';
       });
     }
@@ -62,6 +68,37 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         });
       }
     }
+  }
+
+  /// Resolves at most ONE device ID as "this phone".
+  String? _resolveCurrentDeviceId(List<UserDevice> devices) {
+    // 1. Explicit flag from API if present
+    for (final d in devices) {
+      if (d.isCurrent == true) return d.deviceId;
+    }
+    // 2. Exact installId match if API includes it
+    if (_thisInstallId != null) {
+      for (final d in devices) {
+        if (d.installId == _thisInstallId) return d.deviceId;
+      }
+    }
+    // 3. Fallback: most recently seen approved phone with matching name
+    if (_thisDeviceName == null) return null;
+    final targetName = _thisDeviceName!.toLowerCase();
+    final matches = devices
+        .where(
+          (d) =>
+              d.name.toLowerCase() == targetName &&
+              d.status == DeviceStatus.approved,
+        )
+        .toList();
+    if (matches.isEmpty) return null;
+    matches.sort((a, b) {
+      final aTime = a.lastSeen ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final bTime = b.lastSeen ?? DateTime.fromMillisecondsSinceEpoch(0);
+      return bTime.compareTo(aTime);
+    });
+    return matches.first.deviceId;
   }
 
   Future<void> _confirmSignOut() async {
@@ -105,6 +142,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final profile = ref.watch(sessionProvider).profile;
     final theme = Theme.of(context);
+    final currentDeviceId = _devices != null
+        ? _resolveCurrentDeviceId(_devices!)
+        : null;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
@@ -114,15 +154,39 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           padding: const EdgeInsetsDirectional.all(16),
           children: [
             if (profile != null) ...[
+              Text(
+                'Account',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
               Card(
-                child: ListTile(
-                  title: Text(
-                    profile.user.name,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: Text(
-                    '${profile.firm.name} • ID ${profile.user.id}',
-                  ),
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: const Icon(LucideIcons.user),
+                      title: Text(
+                        profile.user.name,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text('ID: ${profile.user.id}'),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(LucideIcons.building2),
+                      title: Text(
+                        profile.firm.name.isNotEmpty
+                            ? profile.firm.name
+                            : profile.firm.code,
+                      ),
+                      subtitle: Text(
+                        profile.role != null
+                            ? 'Role: ${profile.role!.name}'
+                            : 'Company: ${profile.firm.code}',
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 20),
@@ -149,9 +213,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     children: [
                       Text(_devicesError!, textAlign: TextAlign.center),
                       const SizedBox(height: 12),
-                      OutlinedButton(
-                        onPressed: _loadData,
-                        child: const Text('Try again'),
+                      Semantics(
+                        button: true,
+                        label: 'Try loading your phones again',
+                        child: OutlinedButton(
+                          onPressed: _loadData,
+                          child: const Text('Try again'),
+                        ),
                       ),
                     ],
                   ),
@@ -174,30 +242,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   itemBuilder: (context, index) {
                     final device = _devices![index];
                     final isThisPhone =
-                        _thisDeviceName != null &&
-                        device.name.toLowerCase() ==
-                            _thisDeviceName!.toLowerCase();
+                        currentDeviceId != null &&
+                        device.deviceId == currentDeviceId;
 
                     return ListTile(
                       leading: const Icon(LucideIcons.smartphone),
-                      title: Row(
+                      title: Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Flexible(
-                            child: Text(
-                              device.name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
+                          Text(
+                            device.name,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
-                          if (isThisPhone) ...[
-                            const SizedBox(width: 8),
-                            Chip(
-                              label: const Text('This phone'),
+                          if (isThisPhone)
+                            const Chip(
+                              label: Text('This phone'),
                               visualDensity: VisualDensity.compact,
                               padding: EdgeInsets.zero,
                             ),
-                          ],
                         ],
                       ),
                       subtitle: Text(
@@ -220,13 +284,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
             ),
             const SizedBox(height: 24),
-            OutlinedButton.icon(
-              onPressed: _signingOut ? null : _confirmSignOut,
-              icon: const Icon(LucideIcons.logOut, size: 18),
-              label: Text(_signingOut ? 'Signing out...' : 'Sign out'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: theme.colorScheme.error,
-                side: BorderSide(color: theme.colorScheme.error),
+            Semantics(
+              button: true,
+              label: 'Sign out of PlusB on this phone',
+              child: OutlinedButton.icon(
+                onPressed: _signingOut ? null : _confirmSignOut,
+                icon: const Icon(LucideIcons.logOut, size: 18),
+                label: Text(_signingOut ? 'Signing out...' : 'Sign out'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: theme.colorScheme.error,
+                  side: BorderSide(color: theme.colorScheme.error),
+                ),
               ),
             ),
           ],

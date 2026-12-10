@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../features/placeholders/domain/feature_registry.dart';
 import '../session/session_notifier.dart';
 import '../session/session_state.dart';
 
@@ -35,13 +36,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         SessionStatus.personWaiting ||
         SessionStatus.phoneWaiting => loc == '/waiting' ? null : '/waiting',
         SessionStatus.blocked => loc == '/blocked' ? null : '/blocked',
-        SessionStatus.signedIn =>
-          (loc == '/splash' ||
-                  loc == '/signin' ||
-                  loc == '/waiting' ||
-                  loc == '/blocked')
-              ? '/home'
-              : null,
+        SessionStatus.signedIn => () {
+          if (loc == '/splash' ||
+              loc == '/signin' ||
+              loc == '/waiting' ||
+              loc == '/blocked') {
+            return '/home';
+          }
+          if (loc.startsWith('/feature/')) {
+            final key = loc.substring('/feature/'.length);
+            final profile = session.profile;
+            final isAllowed =
+                profile != null &&
+                profile.allowsFeature(key) &&
+                FeatureRegistry.lookup(key) != null;
+            if (!isAllowed) {
+              return '/home';
+            }
+          }
+          return null;
+        }(),
       };
     },
     routes: [
