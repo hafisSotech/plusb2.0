@@ -68,6 +68,18 @@ class ApiClient {
   Interceptor _buildAuthInterceptor() {
     return InterceptorsWrapper(
       onRequest: (options, handler) async {
+        if (!AppConfig.isHttpsValid) {
+          return handler.reject(
+            DioException(
+              requestOptions: options,
+              error: const ApiException(
+                code: ApiErrorCode.httpsRequired,
+                statusCode: 400,
+              ),
+            ),
+          );
+        }
+
         final requiresAuth = options.extra['requiresAuth'] != false;
         if (!requiresAuth) {
           return handler.next(options);

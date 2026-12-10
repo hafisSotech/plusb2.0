@@ -1,8 +1,24 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val dartDefines = mutableMapOf<String, String>()
+if (project.hasProperty("dart-defines")) {
+    project.property("dart-defines").toString().split(",").forEach { entry ->
+        if (entry.isNotBlank()) {
+            val decoded = String(Base64.getDecoder().decode(entry), Charsets.UTF_8)
+            val parts = decoded.split("=", limit = 2)
+            if (parts.size == 2) {
+                dartDefines[parts[0]] = parts[1]
+            }
+        }
+    }
+}
+val isDevEnv = dartDefines["ENV"]?.equals("dev", ignoreCase = true) == true
 
 android {
     namespace = "com.sotech.plusb2"
@@ -15,14 +31,16 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.sotech.plusb2"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        manifestPlaceholders += mapOf(
+            "appName" to if (isDevEnv) "PlusB Dev" else "PlusB",
+            "usesCleartextTraffic" to if (isDevEnv) "true" else "false",
+        )
     }
 
     buildTypes {
