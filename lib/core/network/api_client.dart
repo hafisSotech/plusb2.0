@@ -45,20 +45,27 @@ class ApiClient {
 
   /// Safe logger: NEVER logs tokens, passwords, request bodies, or response bodies.
   Interceptor _buildSafeLogInterceptor() {
+    String pathWithQuery(RequestOptions options) {
+      final q = options.uri.query;
+      return q.isEmpty ? options.path : '${options.path}?$q';
+    }
+
     return InterceptorsWrapper(
       onRequest: (options, handler) {
-        debugPrint('[API] --> ${options.method} ${options.path}');
+        debugPrint('[API] --> ${options.method} ${pathWithQuery(options)}');
         handler.next(options);
       },
       onResponse: (response, handler) {
         debugPrint(
-          '[API] <-- ${response.statusCode} ${response.requestOptions.method} ${response.requestOptions.path}',
+          '[API] <-- ${response.statusCode} '
+          '${response.requestOptions.method} ${pathWithQuery(response.requestOptions)}',
         );
         handler.next(response);
       },
       onError: (err, handler) {
         debugPrint(
-          '[API] ERR ${err.response?.statusCode ?? err.type.name} ${err.requestOptions.method} ${err.requestOptions.path}',
+          '[API] ERR ${err.response?.statusCode ?? err.type.name} '
+          '${err.requestOptions.method} ${pathWithQuery(err.requestOptions)}',
         );
         handler.next(err);
       },
