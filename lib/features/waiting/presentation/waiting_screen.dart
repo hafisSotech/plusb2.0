@@ -121,12 +121,17 @@ class _WaitingScreenState extends ConsumerState<WaitingScreen> {
                     onPressed: _cooldownSeconds > 0 ? null : _onCheckAgain,
                   ),
                   const SizedBox(height: 12),
-                  OutlinedButton(
-                    onPressed: _isChecking
-                        ? null
-                        : () =>
-                              ref.read(sessionProvider.notifier).backToSignIn(),
-                    child: const Text('Back to sign in'),
+                  Semantics(
+                    button: true,
+                    label: 'Back to sign in',
+                    child: OutlinedButton(
+                      onPressed: _isChecking
+                          ? null
+                          : () => ref
+                                .read(sessionProvider.notifier)
+                                .backToSignIn(),
+                      child: const Text('Back to sign in'),
+                    ),
                   ),
                   if (_statusMessage != null) ...[
                     const SizedBox(height: 16),

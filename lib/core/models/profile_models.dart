@@ -77,19 +77,15 @@ class UserProfile {
   factory UserProfile.fromJson(Map<String, dynamic> json) {
     return UserProfile(
       version: (json['version'] as num?)?.toInt() ?? 0,
-      firm: FirmInfo.fromJson(
-        (json['firm'] as Map<String, dynamic>?) ?? const {},
-      ),
-      user: UserInfo.fromJson(
-        (json['user'] as Map<String, dynamic>?) ?? const {},
-      ),
-      role: json['role'] is Map<String, dynamic>
-          ? RoleInfo.fromJson(json['role'] as Map<String, dynamic>)
+      firm: FirmInfo.fromJson(_mapOrEmpty(json['firm'])),
+      user: UserInfo.fromJson(_mapOrEmpty(json['user'])),
+      role: json['role'] is Map
+          ? RoleInfo.fromJson(Map<String, dynamic>.from(json['role'] as Map))
           : null,
       features: _stringList(json['features']),
       menu: _stringList(json['menu']),
       tiles: _stringList(json['tiles']),
-      defaults: (json['defaults'] as Map<String, dynamic>?) ?? const {},
+      defaults: _mapOrEmpty(json['defaults']),
       issuedAt: json['issuedAt'] is String
           ? DateTime.tryParse(json['issuedAt'] as String)
           : null,
@@ -111,6 +107,13 @@ class UserProfile {
   static List<String> _stringList(dynamic value) {
     if (value is! List) return const [];
     return value.whereType<String>().toList();
+  }
+
+  static Map<String, dynamic> _mapOrEmpty(dynamic value) {
+    if (value is Map) {
+      return Map<String, dynamic>.from(value);
+    }
+    return const {};
   }
 }
 

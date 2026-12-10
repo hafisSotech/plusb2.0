@@ -18,27 +18,35 @@ class SessionNotifier extends Notifier<SessionState> {
 
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
 
+  Timer? _reconnectTimer;
+
   @override
   SessionState build() {
     final apiClient = ref.read(apiClientProvider);
     apiClient.onSessionExpired = _handleForcedSignOut;
 
-    _connectivitySub = Connectivity().onConnectivityChanged.listen((results) {
-      final hasNetwork = results.any((r) => r != ConnectivityResult.none);
-      if (hasNetwork &&
-          state.status == SessionStatus.signedIn &&
-          state.isOffline) {
-        // Short delay so DHCP / local route is ready before calling the API
-        Future.delayed(const Duration(seconds: 2), () {
-          if (state.status == SessionStatus.signedIn && state.isOffline) {
-            refreshProfile();
-          }
-        });
-      }
-    });
+    try {
+      _connectivitySub = Connectivity().onConnectivityChanged.listen((results) {
+        final hasNetwork = results.any((r) => r != ConnectivityResult.none);
+        if (hasNetwork &&
+            state.status == SessionStatus.signedIn &&
+            state.isOffline) {
+          // Short delay so DHCP / local route is ready before calling the API
+          _reconnectTimer?.cancel();
+          _reconnectTimer = Timer(const Duration(seconds: 2), () {
+            if (state.status == SessionStatus.signedIn && state.isOffline) {
+              refreshProfile();
+            }
+          });
+        }
+      }, onError: (_) {});
+    } catch (_) {
+      // Ignore in headless unit tests where platform channels are unavailable
+    }
 
     ref.onDispose(() {
       _profileTimer?.cancel();
+      _reconnectTimer?.cancel();
       _connectivitySub?.cancel();
       _inMemoryWaitingPassword = null;
     });

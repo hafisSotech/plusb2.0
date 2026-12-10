@@ -18,22 +18,28 @@ class AppPrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FilledButton(
-      onPressed: isBusy ? null : onPressed,
-      child: isBusy
-          ? Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2.2),
-                ),
-                const SizedBox(width: 10),
-                Text(busyLabel ?? label),
-              ],
-            )
-          : Text(label),
+    final activeLabel = isBusy ? (busyLabel ?? label) : label;
+    return Semantics(
+      button: true,
+      enabled: !isBusy && onPressed != null,
+      label: activeLabel,
+      child: FilledButton(
+        onPressed: isBusy ? null : onPressed,
+        child: isBusy
+            ? Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2.2),
+            ),
+            const SizedBox(width: 10),
+            Text(activeLabel),
+          ],
+        )
+            : Text(label),
+      ),
     );
   }
 }
