@@ -3,7 +3,6 @@ enum ApiErrorCode {
   temporarilyLocked,
   rateLimited,
   userNotApproved,
-  devicePending,
   deviceRevoked,
   firmNotEnabled,
   noFirm,
@@ -19,9 +18,8 @@ enum ApiErrorCode {
 class ApiException implements Exception {
   final ApiErrorCode code;
   final int? statusCode;
-  final String? deviceId; // populated on 202 DEVICE_PENDING
 
-  const ApiException({required this.code, this.statusCode, this.deviceId});
+  const ApiException({required this.code, this.statusCode});
 
   String get userMessage => switch (code) {
     ApiErrorCode.invalidCredentials => 'The ID or the password is not correct.',
@@ -31,10 +29,7 @@ class ApiException implements Exception {
       'Too many requests. Please wait a minute and try again.',
     ApiErrorCode.userNotApproved =>
       'Waiting for approval. Your administrator must approve you first.',
-    ApiErrorCode.devicePending =>
-      'This phone is waiting for approval by your administrator.',
-    ApiErrorCode.deviceRevoked =>
-      'This phone has been blocked. Please contact your administrator.',
+    ApiErrorCode.deviceRevoked => 'This phone is blocked. Contact your admin.',
     ApiErrorCode.firmNotEnabled || ApiErrorCode.noFirm =>
       'Your company is not set up for the mobile app yet. Please contact your administrator.',
     ApiErrorCode.sessionExpired =>
@@ -55,17 +50,6 @@ class ApiException implements Exception {
     final String? rawCode = data is Map<String, dynamic>
         ? data['error'] as String?
         : null;
-    final String? deviceId = data is Map<String, dynamic>
-        ? data['deviceId']?.toString()
-        : null;
-
-    if (statusCode == 202 && rawCode == 'DEVICE_PENDING') {
-      return ApiException(
-        code: ApiErrorCode.devicePending,
-        statusCode: 202,
-        deviceId: deviceId,
-      );
-    }
 
     if (statusCode == 429) {
       return ApiException(

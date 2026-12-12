@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/session/session_notifier.dart';
-import '../../../core/session/session_state.dart';
 import '../../../core/widgets/app_widgets.dart';
 
 class WaitingScreen extends ConsumerStatefulWidget {
@@ -65,11 +64,9 @@ class _WaitingScreenState extends ConsumerState<WaitingScreen> {
   Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
     final theme = Theme.of(context);
-    final isPhoneWaiting = session.status == SessionStatus.phoneWaiting;
 
-    final subtitle = isPhoneWaiting
-        ? 'Your administrator must approve this phone. You do not need to do anything else.'
-        : 'Your administrator must approve your account before you can sign in.';
+    const subtitle =
+        'Your administrator must approve your account before you can sign in.';
 
     final buttonLabel = _cooldownSeconds > 0
         ? 'Check again (${_cooldownSeconds}s)'

@@ -137,8 +137,9 @@ class _HomeShellScreenState extends ConsumerState<HomeShellScreen> {
             ),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: () =>
-                  ref.read(sessionProvider.notifier).refreshProfile(),
+              onRefresh: () => ref
+                  .read(sessionProvider.notifier)
+                  .refreshProfile(forceFullFetch: true),
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsetsDirectional.all(16),

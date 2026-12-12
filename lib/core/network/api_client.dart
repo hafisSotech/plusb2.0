@@ -36,7 +36,7 @@ class ApiClient {
     connectTimeout: AppConfig.connectTimeout,
     receiveTimeout: AppConfig.receiveTimeout,
     headers: const {'Content-Type': 'application/json'},
-    // Treat 304 (unchanged profile) and 202 (device pending) as valid responses
+    // Treat 304 (unchanged profile) as a valid response
     validateStatus: (status) =>
         status != null && ((status >= 200 && status < 300) || status == 304),
   );

@@ -4,7 +4,6 @@ enum SessionStatus {
   initializing,
   signedOut,
   personWaiting,
-  phoneWaiting,
   blocked,
   signedIn,
 }

@@ -22,12 +22,6 @@ class SignInPersonWaiting extends SignInOutcome {
   const SignInPersonWaiting(this.message);
 }
 
-class SignInPhoneWaiting extends SignInOutcome {
-  final String message;
-  final String? deviceId;
-  const SignInPhoneWaiting({required this.message, this.deviceId});
-}
-
 class SignInBlocked extends SignInOutcome {
   final String message;
   const SignInBlocked(this.message);
@@ -69,15 +63,6 @@ class AuthRepository {
         options: Options(extra: const {'requiresAuth': false}),
       );
 
-      // 202 DEVICE_PENDING is treated as a valid response by validateStatus
-      if (response.statusCode == 202) {
-        final err = ApiException.fromResponse(202, response.data);
-        return SignInPhoneWaiting(
-          message: err.userMessage,
-          deviceId: err.deviceId,
-        );
-      }
-
       if (response.statusCode == 200 && response.data != null) {
         final parsed = SignInResponse.fromJson(response.data!);
 
@@ -97,12 +82,6 @@ class AuthRepository {
 
       if (apiErr.code == ApiErrorCode.userNotApproved) {
         return SignInPersonWaiting(apiErr.userMessage);
-      }
-      if (apiErr.code == ApiErrorCode.devicePending) {
-        return SignInPhoneWaiting(
-          message: apiErr.userMessage,
-          deviceId: apiErr.deviceId,
-        );
       }
       if (apiErr.code == ApiErrorCode.deviceRevoked) {
         return SignInBlocked(apiErr.userMessage);

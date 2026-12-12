@@ -156,18 +156,6 @@ void main() {
         greaterThan(0),
       );
 
-      // 2. Phone waiting
-      authRepo.nextOutcome = const SignInPhoneWaiting(
-        message: 'This phone is waiting for approval by your administrator.',
-      );
-      await container
-          .read(sessionProvider.notifier)
-          .signIn(userId: '225544', password: 'secret');
-      expect(
-        container.read(sessionProvider).status,
-        SessionStatus.phoneWaiting,
-      );
-
       // 3. Signed in
       final profile = _sampleProfile();
       authRepo.nextOutcome = SignInSuccess(

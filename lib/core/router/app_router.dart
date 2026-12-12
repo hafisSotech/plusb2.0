@@ -33,8 +33,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       return switch (session.status) {
         SessionStatus.initializing => loc == '/splash' ? null : '/splash',
         SessionStatus.signedOut => loc == '/signin' ? null : '/signin',
-        SessionStatus.personWaiting ||
-        SessionStatus.phoneWaiting => loc == '/waiting' ? null : '/waiting',
+        SessionStatus.personWaiting => loc == '/waiting' ? null : '/waiting',
         SessionStatus.blocked => loc == '/blocked' ? null : '/blocked',
         SessionStatus.signedIn => () {
           if (loc == '/splash' ||

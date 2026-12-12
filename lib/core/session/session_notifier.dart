@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/home/data/profile_repository.dart';
@@ -18,27 +19,35 @@ class SessionNotifier extends Notifier<SessionState> {
 
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
 
+  Timer? _reconnectTimer;
+
   @override
   SessionState build() {
     final apiClient = ref.read(apiClientProvider);
     apiClient.onSessionExpired = _handleForcedSignOut;
 
-    _connectivitySub = Connectivity().onConnectivityChanged.listen((results) {
-      final hasNetwork = results.any((r) => r != ConnectivityResult.none);
-      if (hasNetwork &&
-          state.status == SessionStatus.signedIn &&
-          state.isOffline) {
-        // Short delay so DHCP / local route is ready before calling the API
-        Future.delayed(const Duration(seconds: 2), () {
-          if (state.status == SessionStatus.signedIn && state.isOffline) {
-            refreshProfile();
-          }
-        });
-      }
-    });
+    try {
+      _connectivitySub = Connectivity().onConnectivityChanged.listen((results) {
+        final hasNetwork = results.any((r) => r != ConnectivityResult.none);
+        if (hasNetwork &&
+            state.status == SessionStatus.signedIn &&
+            state.isOffline) {
+          // Short delay so DHCP / local route is ready before calling the API
+          _reconnectTimer?.cancel();
+          _reconnectTimer = Timer(const Duration(seconds: 2), () {
+            if (state.status == SessionStatus.signedIn && state.isOffline) {
+              refreshProfile();
+            }
+          });
+        }
+      }, onError: (_) {});
+    } catch (_) {
+      // Ignore in headless unit tests where platform channels are unavailable
+    }
 
     ref.onDispose(() {
       _profileTimer?.cancel();
+      _reconnectTimer?.cancel();
       _connectivitySub?.cancel();
       _inMemoryWaitingPassword = null;
     });
@@ -116,15 +125,6 @@ class SessionNotifier extends Notifier<SessionState> {
           lastWaitingCheckAt: DateTime.now().toUtc(),
         );
 
-      case SignInPhoneWaiting(:final message):
-        _inMemoryWaitingPassword = password;
-        state = SessionState(
-          status: SessionStatus.phoneWaiting,
-          message: message,
-          pendingUserId: userId.trim(),
-          lastWaitingCheckAt: DateTime.now().toUtc(),
-        );
-
       case SignInBlocked(:final message):
         _inMemoryWaitingPassword = null;
         state = SessionState(status: SessionStatus.blocked, message: message);
@@ -169,24 +169,38 @@ class SessionNotifier extends Notifier<SessionState> {
     state = const SessionState.signedOut();
   }
 
-  /// Quietly checks GET /profile?v=N. Never shows a popup on change.
-  Future<void> refreshProfile() async {
+  /// Quietly checks GET /profile?v=N (or full GET /profile when forceFullFetch is true).
+  Future<void> refreshProfile({bool forceFullFetch = false}) async {
     if (state.status != SessionStatus.signedIn || state.isRefreshingProfile) {
       return;
     }
 
+    final versionToSend = forceFullFetch ? null : state.profile?.version;
     state = state.copyWith(isRefreshingProfile: true);
     final profileRepo = ref.read(profileRepositoryProvider);
 
-    try {
-      final result = await profileRepo.fetchProfile(
-        currentVersion: state.profile?.version,
+    if (kDebugMode) {
+      debugPrint(
+        '[PROFILE] checking (mode=${forceFullFetch ? 'full' : 'v=$versionToSend'})',
       );
+    }
+
+    try {
+      final result = await profileRepo
+          .fetchProfile(currentVersion: versionToSend)
+          .timeout(const Duration(seconds: 25));
 
       if (state.status != SessionStatus.signedIn) return;
 
       switch (result) {
         case ProfileUpdated(:final profile, :final checkedAt):
+          if (kDebugMode) {
+            debugPrint(
+              '[PROFILE] 200 updated -> v=${profile.version} '
+              '(features=${profile.features.length}, '
+              'menu=${profile.menu.length}, tiles=${profile.tiles.length})',
+            );
+          }
           state = state.copyWith(
             profile: profile,
             lastUpdated: checkedAt,
@@ -194,21 +208,38 @@ class SessionNotifier extends Notifier<SessionState> {
             isRefreshingProfile: false,
           );
         case ProfileNotModified(:final checkedAt):
+          if (kDebugMode) {
+            debugPrint(
+              '[PROFILE] 304 not modified (v=${state.profile?.version})',
+            );
+          }
           state = state.copyWith(
             lastUpdated: checkedAt,
             isOffline: false,
             isRefreshingProfile: false,
           );
       }
+    } on TimeoutException {
+      if (kDebugMode) {
+        debugPrint('[PROFILE] request timed out after 25s');
+      }
+      if (state.status != SessionStatus.signedIn) return;
+      state = state.copyWith(isOffline: true, isRefreshingProfile: false);
     } on ApiException catch (e) {
+      if (kDebugMode) {
+        debugPrint(
+          '[PROFILE] ApiException: ${e.code.name} (status=${e.statusCode})',
+        );
+      }
       if (state.status != SessionStatus.signedIn) return;
       state = state.copyWith(
         isOffline: e.code == ApiErrorCode.noConnection ? true : state.isOffline,
         isRefreshingProfile: false,
       );
     } catch (e) {
-      // Catches any unexpected error (e.g. TypeError) so UI never freezes
-      debugPrint('[PROFILE] unexpected refresh error: ${e.runtimeType}');
+      if (kDebugMode) {
+        debugPrint('[PROFILE] unexpected error: ${e.runtimeType}');
+      }
       if (state.status != SessionStatus.signedIn) return;
       state = state.copyWith(isRefreshingProfile: false);
     } finally {

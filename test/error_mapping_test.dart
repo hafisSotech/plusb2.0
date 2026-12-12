@@ -30,12 +30,6 @@ void main() {
           'Waiting for approval. Your administrator must approve you first.',
         ),
         (
-          202,
-          {'error': 'DEVICE_PENDING', 'deviceId': 'dev-123'},
-          ApiErrorCode.devicePending,
-          'This phone is waiting for approval by your administrator.',
-        ),
-        (
           403,
           {'error': 'DEVICE_REVOKED'},
           ApiErrorCode.deviceRevoked,
@@ -88,13 +82,5 @@ void main() {
       }
     });
 
-    test('parses numeric or string deviceId on 202 DEVICE_PENDING', () {
-      final err = ApiException.fromResponse(202, {
-        'error': 'DEVICE_PENDING',
-        'deviceId': 42,
-      });
-      expect(err.code, ApiErrorCode.devicePending);
-      expect(err.deviceId, '42');
-    });
   });
 }

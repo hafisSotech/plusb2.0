@@ -41,7 +41,7 @@ class BlockedScreen extends ConsumerWidget {
                   const SizedBox(height: 10),
                   Text(
                     session.message ??
-                        'This phone has been blocked. Please contact your administrator.',
+                        'This phone is blocked. Contact your admin.',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurface.withValues(
