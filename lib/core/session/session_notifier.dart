@@ -231,6 +231,10 @@ class SessionNotifier extends Notifier<SessionState> {
           '[PROFILE] ApiException: ${e.code.name} (status=${e.statusCode})',
         );
       }
+      if (e.code == ApiErrorCode.deviceRevoked) {
+        _handleForcedSignOut(ApiErrorCode.deviceRevoked);
+        return;
+      }
       if (state.status != SessionStatus.signedIn) return;
       state = state.copyWith(
         isOffline: e.code == ApiErrorCode.noConnection ? true : state.isOffline,

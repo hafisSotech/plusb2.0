@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plusb2/core/models/device_model.dart';
@@ -77,9 +78,17 @@ class _FakeAuthRepo implements AuthRepository {
 }
 
 class _FakeProfileRepo implements ProfileRepository {
+  final List<int?> requestedVersions = [];
+  bool hangNextFetch = false;
+
   @override
-  Future<ProfileFetchResult> fetchProfile({int? currentVersion}) async =>
-      ProfileNotModified(checkedAt: DateTime.now().toUtc());
+  Future<ProfileFetchResult> fetchProfile({int? currentVersion}) async {
+    requestedVersions.add(currentVersion);
+    if (hangNextFetch) {
+      return Completer<ProfileFetchResult>().future;
+    }
+    return ProfileNotModified(checkedAt: DateTime.now().toUtc());
+  }
 
   @override
   Future<CachedProfile?> loadCached() async => null;
@@ -104,11 +113,14 @@ void main() {
     required _FakeTokenStore tokenStore,
     required _FakeProfileCache profileCache,
     required ApiClient apiClient,
+    _FakeProfileRepo? profileRepo,
   }) {
     return ProviderContainer(
       overrides: [
         authRepositoryProvider.overrideWithValue(authRepo),
-        profileRepositoryProvider.overrideWithValue(_FakeProfileRepo()),
+        profileRepositoryProvider.overrideWithValue(
+          profileRepo ?? _FakeProfileRepo(),
+        ),
         secureTokenStoreProvider.overrideWithValue(tokenStore),
         profileCacheProvider.overrideWithValue(profileCache),
         apiClientProvider.overrideWithValue(apiClient),
@@ -117,7 +129,7 @@ void main() {
   }
 
   test(
-    'transitions through signedOut -> personWaiting -> phoneWaiting -> signedIn -> signOut',
+    'transitions through signedOut -> personWaiting -> signedIn -> signOut',
     () async {
       final tokenStore = _FakeTokenStore();
       final cache = _FakeProfileCache();
@@ -156,7 +168,7 @@ void main() {
         greaterThan(0),
       );
 
-      // 3. Signed in
+      // 2. Signed in
       final profile = _sampleProfile();
       authRepo.nextOutcome = SignInSuccess(
         SignInResponse(
@@ -173,7 +185,7 @@ void main() {
       expect(container.read(sessionProvider).status, SessionStatus.signedIn);
       expect(container.read(sessionProvider).profile?.firm.code, 'SOTD');
 
-      // 4. Sign out
+      // 3. Sign out
       await container.read(sessionProvider.notifier).signOut();
       expect(authRepo.signOutCalled, isTrue);
       expect(container.read(sessionProvider).status, SessionStatus.signedOut);
@@ -234,6 +246,111 @@ void main() {
         'Your access has been removed. Please contact your administrator.',
       );
       expect(cache.cleared, isTrue);
+    },
+  );
+
+  testWidgets('25s profile timeout puts signed-in session offline', (
+    tester,
+  ) async {
+    final tokenStore = _FakeTokenStore();
+    final cache = _FakeProfileCache();
+    final authRepo = _FakeAuthRepo();
+    final profileRepo = _FakeProfileRepo();
+    final apiClient = ApiClient(tokenStore: tokenStore);
+
+    final container = createContainer(
+      authRepo: authRepo,
+      tokenStore: tokenStore,
+      profileCache: cache,
+      apiClient: apiClient,
+      profileRepo: profileRepo,
+    );
+
+    container.read(sessionProvider);
+    await tester.pump();
+
+    final profile = _sampleProfile();
+    authRepo.nextOutcome = SignInSuccess(
+      SignInResponse(
+        accessToken: 'acc',
+        refreshToken: 'ref',
+        expiresIn: 900,
+        profile: profile,
+        rawProfileJson: profile.toJson(),
+      ),
+    );
+    await container
+        .read(sessionProvider.notifier)
+        .signIn(userId: '225544', password: 'secret');
+    expect(container.read(sessionProvider).status, SessionStatus.signedIn);
+    expect(container.read(sessionProvider).isOffline, isFalse);
+
+    profileRepo.hangNextFetch = true;
+    unawaited(container.read(sessionProvider.notifier).refreshProfile());
+    await tester.pump();
+    expect(container.read(sessionProvider).isRefreshingProfile, isTrue);
+
+    // At 24s, still waiting and not offline yet
+    await tester.pump(const Duration(seconds: 24));
+    expect(container.read(sessionProvider).isOffline, isFalse);
+
+    // At 25s, TimeoutException fires -> app goes offline
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+
+    final state = container.read(sessionProvider);
+    expect(state.status, SessionStatus.signedIn);
+    expect(state.isOffline, isTrue);
+    expect(state.isRefreshingProfile, isFalse);
+
+    // Dispose before testWidgets checks for pending timers
+    container.dispose();
+  });
+
+  test(
+    'forceFullFetch sends no version while normal refresh sends ?v=N',
+    () async {
+      final tokenStore = _FakeTokenStore();
+      final cache = _FakeProfileCache();
+      final authRepo = _FakeAuthRepo();
+      final profileRepo = _FakeProfileRepo();
+      final apiClient = ApiClient(tokenStore: tokenStore);
+
+      final container = createContainer(
+        authRepo: authRepo,
+        tokenStore: tokenStore,
+        profileCache: cache,
+        apiClient: apiClient,
+        profileRepo: profileRepo,
+      );
+      addTearDown(container.dispose);
+
+      container.read(sessionProvider);
+      await Future<void>.delayed(Duration.zero);
+
+      final profile = _sampleProfile();
+      authRepo.nextOutcome = SignInSuccess(
+        SignInResponse(
+          accessToken: 'acc',
+          refreshToken: 'ref',
+          expiresIn: 900,
+          profile: profile,
+          rawProfileJson: profile.toJson(),
+        ),
+      );
+      await container
+          .read(sessionProvider.notifier)
+          .signIn(userId: '225544', password: 'secret');
+
+      // Normal refresh sends cached version (1)
+      await container.read(sessionProvider.notifier).refreshProfile();
+      expect(profileRepo.requestedVersions.last, 1);
+
+      // forceFullFetch sends null (no version)
+      await container
+          .read(sessionProvider.notifier)
+          .refreshProfile(forceFullFetch: true);
+      expect(profileRepo.requestedVersions.last, isNull);
     },
   );
 }
