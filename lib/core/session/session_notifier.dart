@@ -13,7 +13,6 @@ import '../storage/secure_token_store.dart';
 import 'session_state.dart';
 
 class SessionNotifier extends Notifier<SessionState> {
-  /// Kept strictly in RAM while on the waiting screen; NEVER persisted.
   String? _inMemoryWaitingPassword;
   Timer? _profileTimer;
 
