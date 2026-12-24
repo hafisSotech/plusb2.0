@@ -1,4 +1,4 @@
-enum DeviceStatus { pending, approved, revoked, unknown }
+enum DeviceStatus { approved, revoked, unknown }
 
 class UserDevice {
   final String deviceId;
@@ -22,7 +22,6 @@ class UserDevice {
   factory UserDevice.fromJson(Map<String, dynamic> json) {
     final rawStatus = (json['status'] as String?)?.toUpperCase();
     final status = switch (rawStatus) {
-      'PENDING' => DeviceStatus.pending,
       'APPROVED' => DeviceStatus.approved,
       'REVOKED' => DeviceStatus.revoked,
       _ => DeviceStatus.unknown,

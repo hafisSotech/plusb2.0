@@ -133,7 +133,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   String _statusLabel(DeviceStatus status) => switch (status) {
     DeviceStatus.approved => 'Approved',
-    DeviceStatus.pending => 'Waiting',
     DeviceStatus.revoked => 'Blocked',
     DeviceStatus.unknown => 'Unknown',
   };
