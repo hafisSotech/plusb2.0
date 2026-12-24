@@ -33,7 +33,7 @@ void main() {
           403,
           {'error': 'DEVICE_REVOKED'},
           ApiErrorCode.deviceRevoked,
-          'This phone has been blocked. Please contact your administrator.',
+          'This phone is blocked. Contact your admin',
         ),
         (
           403,
@@ -81,6 +81,5 @@ void main() {
         expect(err.userMessage.contains('_'), isFalse);
       }
     });
-
   });
 }
