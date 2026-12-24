@@ -143,6 +143,9 @@ class ApiClient {
               final response = await _dio.fetch(retryOptions);
               return handler.resolve(response);
             }
+          } on DioException catch (retryErr) {
+            // Without this the caller never gets an answer when the retry fails.
+            return handler.reject(retryErr);
           } on ApiException catch (apiErr) {
             return handler.reject(
               DioException(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../features/items/presentation/item_lookup_screen.dart';
 import '../../features/placeholders/domain/feature_registry.dart';
 import '../session/session_notifier.dart';
 import '../session/session_state.dart';
@@ -70,9 +71,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
       GoRoute(
         path: '/feature/:key',
-        builder: (_, state) => FeaturePlaceholderScreen(
-          featureKey: state.pathParameters['key'] ?? '',
-        ),
+        builder: (_, state) {
+          final key = state.pathParameters['key'] ?? '';
+          // The redirect above already checks that the profile allows the key.
+          return switch (key) {
+            'stock_lookup' => const ItemLookupScreen(
+              key: ValueKey('stock_lookup'),
+              title: 'Stock lookup',
+            ),
+            'price_lookup' => const ItemLookupScreen(
+              key: ValueKey('price_lookup'),
+              title: 'Price lookup',
+              priceFirst: true,
+            ),
+            _ => FeaturePlaceholderScreen(featureKey: key),
+          };
+        },
       ),
     ],
   );
